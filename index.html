@@ -345,28 +345,36 @@
   syncDock();
 
   /* 2160×3840 텍스처 5장을 동시에 디코드하면 기기 메모리를 크게 쓴다.
-     한 장씩 받아 업로드하고 바로 놓아준다(피크 메모리 ≈ 텍스처 1장 + 비트맵 1장). */
-  let loaded = 0, cursor = 0;
+     한 장씩 받아 업로드하고 다음 장으로 넘긴다(피크 메모리 ≈ 업로드 끝난 텍스처 + 비트맵 1장). */
+  let done = 0, cursor = 0;
 
   function start(){
     ready = textures.every(Boolean);
-    if (!ready) return;
+    if (!ready){ console.error('texture missing'); return; }
     resize();
     requestAnimationFrame(() => { showDock(); last = performance.now(); requestAnimationFrame(tick); });
   }
 
+  function step(){
+    done++;
+    if (done < N) nextImage(); else start();
+  }
+
   function nextImage(){
-    if (cursor >= N){ if (loaded === N) start(); return; }
+    if (cursor >= N) return;
     const i = cursor++;
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
       try { upload(i, img); } catch (err) { console.error(err); }
-      img.src = '';              // 디코드된 비트맵 조기 해제
-      loaded++;
-      nextImage();
+      img.onload = img.onerror = null;
+      step();
     };
-    img.onerror = () => { console.error('load failed', IMAGES[i]); loaded++; nextImage(); };
+    img.onerror = () => {
+      console.error('load failed', IMAGES[i]);
+      img.onload = img.onerror = null;
+      step();
+    };
     img.src = IMAGES[i];
   }
 

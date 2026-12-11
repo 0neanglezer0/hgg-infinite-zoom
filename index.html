@@ -53,7 +53,7 @@
     cursor:pointer;transition:background .18s ease,color .18s ease;
     padding:0;
   }
-  /* 포털을 통과하는 순간의 아주 짧은 빛 번짐 — 크로스페이드 이음새를 가린다 */
+  /* 포털을 통과하는 순간의 아주 짧은 빛 번짐 */
   #veil{
     position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;
     background:radial-gradient(circle at 50% 50%,
@@ -107,21 +107,42 @@
 (() => {
   'use strict';
 
+  // 셰이더/스크립트 오류를 화면에 바로 보이게 (문제 생기면 조용히 검은 화면이 되지 않도록)
+  function showErr(msg){
+    let el = document.getElementById('errbox');
+    if (!el){ el = document.createElement('pre'); el.id = 'errbox';
+      el.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;max-width:92vw;white-space:pre-wrap;font:11px/1.4 ui-monospace,monospace;color:#ffd0d8;background:rgba(60,0,12,.85);padding:8px;border-radius:6px;margin:0';
+      document.body.appendChild(el); }
+    el.textContent = String(msg).slice(0, 600);
+  }
+  window.addEventListener('error', e => showErr(e.message || e.error));
+
   const IMAGES = ['zoom_01.avif','zoom_02.avif','zoom_03.avif','zoom_04.avif','zoom_05.avif'];
+  const MASKSRC = 'portal.png';
 
-  // 각 장면의 '포털' 중심 (이미지 좌표, y는 위에서부터). 이 점이 화면 정중앙에 오도록 줌한다.
-  // 측정값: 아치창 / 봉투의 빛 / 오븐문 / 책 속 유리구슬 / 한옥 아치창
-  const CENTERS = [
-    [0.500, 0.532],
-    [0.500, 0.491],
-    [0.500, 0.553],
-    [0.500, 0.495],
-    [0.500, 0.538]
+  // 이미지 원본 크기 / 각 장면의 포털 중심(px, 위에서부터)
+  const IW = 941, IH = 1672;
+  const CENTERS_PX = [
+    [483.0, 928.5],   // 1 한옥 아치창
+    [477.0, 838.5],   // 2 봉투의 빛
+    [467.0, 932.5],   // 3 하트 토스트 속 오븐문
+    [486.0, 848.5],   // 4 레시피북 위 유리구슬
+    [443.0, 920.5]    // 5 유리구슬 너머 아치창
   ];
+  // 장면별 줌 배율 — 포털 통과 순간(s = Z_i)에 화면이 포털 안쪽에 정확히 들어오도록
+  // Z_i = 이미지 높이 / 포털 높이  (포털 내부 = 다음 장면 1/Z 축소본, 픽셀 1:1)
+  const ZS = [4.791, 11.531, 13.593, 11.147, 5.846];
+  // 마스크 아틀라스(2열 × 3행) 안에서 각 장면 포털의 셀 (열, 행)
+  const MASKCELL = [[0,0],[1,0],[0,1],[1,1],[0,2]];
 
+  const CENTERS = CENTERS_PX.map(c => [c[0] / IW, c[1] / IH]);   // uv
   const N = IMAGES.length;
-  const BASE = 2.6;        // 장면 1개당 줌 배율
-  const SCENE_SEC = 7.0;   // 기본 속도에서 한 장면을 통과하는 시간
+  const LOOP_SEC = 38;      // 한 바퀴(5장면) 시간 — 장면 길이는 log(Z)에 비례해 줌 속도가 일정하다
+
+  const LZ = ZS.map(v => Math.log(v));
+  const LZTOT = LZ.reduce((a, b) => a + b, 0);
+  const BND = [0];
+  LZ.forEach(v => BND.push(BND[BND.length - 1] + v / LZTOT));   // 0..1 경계
 
   const canvas = document.getElementById('gl');
   const stage  = document.getElementById('stage');
@@ -147,13 +168,16 @@
   const FRAG = `#version 300 es
   precision highp float;
   in vec2 vUV;
-  uniform sampler2D uTex;
-  uniform vec2  uCenter;   // 이미지 uv 중심 (y 아래->위)
-  uniform vec2  uSpan;     // scale 1 일 때 화면이 보는 이미지 영역
-  uniform float uScale;    // 1 .. BASE
+  uniform sampler2D uTex;     // 그릴 장면
+  uniform sampler2D uMask;    // 포털 마스크 아틀라스
+  uniform vec2  uCenter;      // 텍스처를 볼 중심 (uv, y는 아래->위)
+  uniform vec2  uMaskCenter;  // 마스크(=현재 장면 좌표) 중심
+  uniform vec2  uSpan;        // scale 1 에서 화면이 보는 이미지 영역
+  uniform float uScale;       // 텍스처 배율
+  uniform float uMaskScale;   // 마스크 배율 (= 현재 장면 배율)
   uniform float uAlpha;
-  uniform float uReveal;   // 포털이 열리는 반경 (0=닫힘, 1.45=화면 전체)
-  uniform float uMask;     // 1이면 원형 리빌 적용
+  uniform float uForce;       // 1이면 마스크를 무시하고 불투명
+  uniform vec3  uCell;        // (열, 행, 1/3) 마스크 아틀라스 셀
   uniform vec2  uRes;
   uniform float uTime;
   uniform float uGrain;
@@ -167,18 +191,30 @@
 
   void main(){
     vec2 uv = uCenter + (vUV - 0.5) * uSpan / uScale;
-    vec3 col = texture(uTex, clamp(uv, 0.0008, 0.9992)).rgb;
+    // 프레임 밖으로 나간 구간은 거울로 이어 붙인다 (늘어난 스미어 대신)
+    vec2 mu = mod(uv, 2.0);
+    mu = min(mu, 2.0 - mu);
+    vec3 col = texture(uTex, clamp(mu, 0.0008, 0.9992)).rgb;
 
-    // 고해상 업스케일의 부드러움을 가려주는 아주 얕은 필름 그레인
+    // 아주 얕은 필름 그레인 (업스케일의 부드러움을 가려준다)
     float g = hash(vUV * uRes * 0.85 + fract(uTime) * 137.0) - 0.5;
     col += g * uGrain;
 
-    // 다음 장면은 화면 전체가 아니라 '포털'에서부터 원형으로 열린다
-    float dist = length(vUV - 0.5) * 1.414;
-    float iris = smoothstep(uReveal, uReveal - 0.30, dist);
-    float m = mix(1.0, iris, uMask);
+    // 다음 장면은 '포털 모양' 안쪽에만 그린다 — 그 안은 이미 다음 장면과 같은 픽셀이라
+    // 마스크 경계가 보이지 않고, 확대되면서 포털 테두리가 화면 밖으로 흘러나간다.
+    vec2 muv = uMaskCenter + (vUV - 0.5) * uSpan / uMaskScale;
+    vec2 cellUV = vec2((uCell.x + clamp(muv.x, 0.0, 1.0)) * 0.5,
+                       (uCell.y + (1.0 - clamp(muv.y, 0.0, 1.0))) * uCell.z);
+    float m = texture(uMask, cellUV).r;
 
-    outColor = vec4(col, uAlpha * m);
+    float a = uAlpha * mix(m, 1.0, uForce);
+
+    // 텍스처가 화면을 다 덮지 못하는 구간(배율<1)에서는 가장자리를 비쳐 아래 레이어가 보이게
+    if (uScale < 0.9995){
+      vec2 q = abs(vUV - 0.5) * 2.0 / uScale;
+      a *= smoothstep(1.0, 0.93, max(q.x, q.y));
+    }
+    outColor = vec4(col, a);
   }`;
 
   function compile(type, src){
@@ -203,33 +239,36 @@
 
   const U = {
     tex:    gl.getUniformLocation(prog, 'uTex'),
+    mask:   gl.getUniformLocation(prog, 'uMask'),
     center: gl.getUniformLocation(prog, 'uCenter'),
+    mcenter:gl.getUniformLocation(prog, 'uMaskCenter'),
     span:   gl.getUniformLocation(prog, 'uSpan'),
     scale:  gl.getUniformLocation(prog, 'uScale'),
+    mscale: gl.getUniformLocation(prog, 'uMaskScale'),
     alpha:  gl.getUniformLocation(prog, 'uAlpha'),
-    reveal: gl.getUniformLocation(prog, 'uReveal'),
-    mask:   gl.getUniformLocation(prog, 'uMask'),
+    force:  gl.getUniformLocation(prog, 'uForce'),
+    cell:   gl.getUniformLocation(prog, 'uCell'),
     res:    gl.getUniformLocation(prog, 'uRes'),
     time:   gl.getUniformLocation(prog, 'uTime'),
     grain:  gl.getUniformLocation(prog, 'uGrain')
   };
 
-  gl.uniform1f(U.grain, 0.026);
+  gl.uniform1f(U.grain, 0.024);
 
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic')
              || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
   const maxAniso = aniso ? gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1;
 
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   gl.disable(gl.DEPTH_TEST);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
   const textures = new Array(N).fill(null);
-  const assets   = new Array(N).fill(null); // {img, aspect}
+  const assets   = new Array(N).fill(null); // {aspect}
 
   function upload(i, img){
     const tex = gl.createTexture();
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -242,17 +281,44 @@
     assets[i] = { aspect: img.width / img.height };
   }
 
+  let maskTex = null;
+  function uploadMask(img){
+    const tex = gl.createTexture();
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);   // 셀 안에서만 쓰므로 밉맵 불필요
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    maskTex = tex;
+  }
+  // 마스크가 없어도(로드 실패) 동작하도록 1x1 흰 텍스처
+  const whiteTex = (() => {
+    const t = gl.createTexture();
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    return t;
+  })();
+
   // ── 상태 ───────────────────────────────────────────────
   const state = {
-    p: 0,          // 연속 진행도 (장면 단위)
+    p: 0,          // 루프 진행도 0..1 (장면 경계 BND)
     dir: 1,        // 1 줌인, -1 줌아웃, 0 정지
     speed: 1,      // 0.5 / 1 / 1.75
-    dragging: false
   };
 
-  // URL 파라미터 (검증용): ?p=2.4&pause=1
+  // URL 파라미터 (검증용): ?p=0.42 (루프 진행도) 또는 ?s=2&f=0.95 (장면·장면내 진행도)
   const qs = new URLSearchParams(location.search);
   if (qs.has('p')) state.p = parseFloat(qs.get('p')) || 0;
+  if (qs.has('s')){
+    const s = Math.max(0, Math.min(N - 1, parseInt(qs.get('s'), 10) || 0));
+    const f = qs.has('f') ? Math.max(0, Math.min(0.9999, parseFloat(qs.get('f')) || 0)) : 0;
+    state.p = BND[s] + f * (BND[s + 1] - BND[s]);
+  }
   if (qs.get('pause') === '1') state.dir = 0;
 
   // ── 화면 크기 ────────────────────────────────────────────
@@ -263,7 +329,6 @@
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const vw = window.innerWidth, vh = window.innerHeight;
 
-    // 9:16 보다 넓은 화면(데스크톱·가로)에서는 9:16 스테이지를 중앙에 세운다.
     let cw = vw, ch = vh;
     if (vw / vh > TARGET_ASPECT){ ch = vh; cw = Math.round(vh * TARGET_ASPECT); }
     canvas.style.width = cw + 'px';
@@ -279,30 +344,21 @@
     gl.viewport(0, 0, canvas.width, canvas.height);
 
     const As = view.w / view.h;
-    const Ai = assets[0] ? assets[0].aspect : (941/1672);
+    const Ai = assets[0] ? assets[0].aspect : (IW / IH);
     view.spanX = Math.min(1, As / Ai);
     view.spanY = Math.min(1, Ai / As);
 
     gl.uniform2f(U.res, canvas.width, canvas.height);
   }
 
-  // ── 렌더 ────────────────────────────────────────────────
-  let ready = false;
-
-  function drawLayer(i, scale, alpha, time, reveal, mask){
-    const tex = textures[i];
-    if (!tex) return;
-    const c = CENTERS[i];
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.uniform1i(U.tex, 0);
-    gl.uniform2f(U.center, c[0], 1 - c[1]);
-    gl.uniform2f(U.span, view.realSpanX, view.realSpanY);
-    gl.uniform1f(U.scale, scale);
-    gl.uniform1f(U.alpha, alpha);
-    gl.uniform1f(U.reveal, reveal);
-    gl.uniform1f(U.mask, mask);
-    gl.uniform1f(U.time, time);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  // ── 진행도 → 장면/장면내 진행도 ─────────────────────────
+  function locate(p){
+    let q = p % 1;
+    if (q < 0) q += 1;
+    let i = 0;
+    while (i < N - 1 && q >= BND[i + 1]) i++;
+    const f = (q - BND[i]) / (BND[i + 1] - BND[i]);
+    return { i, f };
   }
 
   function smoothstep(a, b, x){
@@ -310,33 +366,57 @@
     return t * t * (3 - 2 * t);
   }
 
-  function render(time){
+  // ── 렌더 ────────────────────────────────────────────────
+  let ready = false;
+
+  function drawLayer(i, scale, center, mCenter, mScale, cell, alpha, force){
+    const tex = textures[i] || whiteTex;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(U.tex, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, maskTex || whiteTex);
+    gl.uniform1i(U.mask, 1);
+    gl.uniform2f(U.center, center[0], 1 - center[1]);
+    gl.uniform2f(U.mcenter, mCenter[0], 1 - mCenter[1]);
+    gl.uniform2f(U.span, view.spanX, view.spanY);
+    gl.uniform1f(U.scale, scale);
+    gl.uniform1f(U.mscale, mScale);
+    gl.uniform1f(U.alpha, alpha);
+    gl.uniform1f(U.force, force);
+    gl.uniform3f(U.cell, cell[0], cell[1], 1/3);
+    gl.uniform1f(U.time, timeNow);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  let timeNow = 0;
+
+  function render(){
     if (!ready) return;
 
-    // 장면별 종횡비가 같으므로 현재 텍스처 기준으로 스팬 계산
-    const Ai = assets[(Math.floor(state.p) % N + N) % N].aspect || (941/1672);
     const As = view.w / view.h;
-    view.realSpanX = Math.min(1, As / Ai);
-    view.realSpanY = Math.min(1, Ai / As);
+    const Ai = assets[(locate(state.p).i)] ? assets[locate(state.p).i].aspect : (IW / IH);
+    view.spanX = Math.min(1, As / Ai);
+    view.spanY = Math.min(1, Ai / As);
 
-    const p = ((state.p % N) + N) % N;
-    const i = Math.floor(p);
-    const f = p - i;
-    const iNext = (i + 1) % N;
+    const { i, f } = locate(state.p);
+    const j = (i + 1) % N;
+    const Z = ZS[i];
+    const s = Math.pow(Z, f);
 
     gl.clearColor(0.07, 0.016, 0.027, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    // 현재 장면: 1 → BASE 로 확대
-    drawLayer(i, Math.pow(BASE, f), 1, time, 2.0, 0);
+    // 현재 장면: 1 → Z
+    drawLayer(i, s, CENTERS[i], CENTERS[i], s, MASKCELL[i], 1, 1);
 
-    // 다음 장면: BASE^-1 → 1 로 커지며 뒤에서 나타난다
-    const a = smoothstep(0.86, 1.0, f);
-    if (a > 0.001) drawLayer(iNext, Math.pow(BASE, f - 1), a, time, a * 1.45, 1);
+    // 다음 장면: 포털 안쪽에만 (1/Z → 1). 포털 안은 이미 같은 픽셀이라 이음새가 없다.
+    const force = smoothstep(0.95, 1.0, f);
+    drawLayer(j, s / Z, CENTERS[j], CENTERS[i], s, MASKCELL[i], 1, force);
 
-    // 경계(포털 통과) 순간에만 아주 짧게 번지는 빛
+    // 포털을 통과하는 순간의 아주 짧은 빛 번짐
     const d = Math.min(f, 1 - f);
-    const pulse = state.dir === 0 ? 0 : Math.exp(-(d / 0.028) * (d / 0.028)) * 0.22;
+    const pulse = state.dir === 0 ? 0 : Math.exp(-(d / 0.030) * (d / 0.030)) * 0.20;
     veil.style.opacity = pulse.toFixed(3);
   }
 
@@ -347,14 +427,13 @@
   function tick(now){
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    timeNow = now / 1000;
     if (running){
-      const d = state.dir * state.speed * (1 / SCENE_SEC) * dt;
-      state.p += d;
-      // 무한 루프: 아주 큰 값이 쌓이지 않게 정규화
-      if (state.p > N * 1000) state.p -= N * 1000;
-      if (state.p < -N * 1000) state.p += N * 1000;
+      state.p += state.dir * state.speed * dt / LOOP_SEC;
+      if (state.p > 1000) state.p -= 1000;
+      if (state.p < -1000) state.p += 1000;
     }
-    render(now / 1000);
+    render();
     requestAnimationFrame(tick);
   }
 
@@ -365,7 +444,7 @@
     bIn.classList.toggle('on', state.dir === 1);
     bOut.classList.toggle('on', state.dir === -1);
     bPause.classList.toggle('on', state.dir === 0);
-    bSpeed.textContent = (state.speed === 1 ? '×1' : '×' + String(state.speed).replace('.', '.'));
+    bSpeed.textContent = '×' + String(state.speed);
   }
 
   function showDock(){
@@ -395,7 +474,6 @@
 
   // 탭 = 컨트롤 숨기기/보이기, 드래그 = 수동 줌
   let pointer = null;
-  // 녹화 중 화면이 꺼지지 않게 (지원 기기에서만)
   let wakeLock = null;
   async function keepAwake(){
     try {
@@ -408,7 +486,7 @@
 
   canvas.addEventListener('pointerdown', (e) => {
     keepAwake();
-    pointer = { id:e.pointerId, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY, t:performance.now(), moved:0 };
+    pointer = { id:e.pointerId, x:e.clientX, y:e.clientY, t:performance.now(), moved:0 };
     canvas.setPointerCapture?.(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -418,9 +496,9 @@
     pointer.y = e.clientY; pointer.x = e.clientX;
     pointer.moved += Math.abs(dy) + Math.abs(dx);
     if (pointer.moved > 6){
-      // 위로 끌면 줌인, 아래로 끌면 줌아웃
+      // 위로 끌면 줌인, 아래로 끌면 줌아웃 (한 화면 드래그 ≈ 장면 2개)
       const delta = (-dy - dx * 0.35) / (canvas.getBoundingClientRect().height || 1);
-      state.p += delta * 1.9;
+      state.p += delta * 1.9 / N;
       pointer.dragging = true;
     }
   });
@@ -435,13 +513,13 @@
 
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    state.p += (-e.deltaY) * 0.0016;
+    state.p += (-e.deltaY) * 0.0016 / N;
   }, { passive:false });
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space'){ state.dir = state.dir === 0 ? 1 : 0; syncDock(); }
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowRight') state.p += 0.06;
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') state.p -= 0.06;
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowRight') state.p += 0.06 / N;
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') state.p -= 0.06 / N;
     else if (e.key === 'f' || e.key === 'F') toggleDock();
   });
 
@@ -453,6 +531,13 @@
   resize();
   syncDock();
 
+  const maskImg = new Image();
+  maskImg.decoding = 'async';
+  maskImg.onload = () => {
+    try { uploadMask(maskImg); } catch (_) {}
+  };
+  maskImg.src = MASKSRC;
+
   let loaded = 0;
   IMAGES.forEach((src, i) => {
     const img = new Image();
@@ -462,7 +547,6 @@
       loaded++;
       if (i === 0){ resize(); }
       if (loaded === N){
-        // 첫 프레임을 그린 뒤 애니메이션 시작
         ready = true;
         resize();
         requestAnimationFrame(() => { showDock(); last = performance.now(); requestAnimationFrame(tick); });

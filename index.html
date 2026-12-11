@@ -128,7 +128,15 @@
   void main(){
     vec2 uv = 0.5 + (vUV - 0.5) / uScale;
     vec3 c = texture(uTex, clamp(uv, 0.0, 1.0)).rgb;
-    outColor = vec4(c, uAlpha);
+    float a = uAlpha;
+    // 들어오는 장면은 아직 화면보다 작다(scale<1) → 그림 바깥 가장자리가 늘어나 보이지 않게
+    // 테두리 3%를 부드럽게 지운다. 그 자리에는 아래 장면이 같은 그림을 그대로 보여준다.
+    if (uScale < 1.0){
+      float half_ = uScale * 0.5;
+      float de = min(half_ - abs(vUV.x - 0.5), half_ - abs(vUV.y - 0.5));
+      a *= smoothstep(0.0, 0.030, de);
+    }
+    outColor = vec4(c, a);
   }`;
 
   function compile(type, src){

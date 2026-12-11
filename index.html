@@ -152,6 +152,8 @@
   uniform vec2  uSpan;     // scale 1 일 때 화면이 보는 이미지 영역
   uniform float uScale;    // 1 .. BASE
   uniform float uAlpha;
+  uniform float uReveal;   // 포털이 열리는 반경 (0=닫힘, 1.45=화면 전체)
+  uniform float uMask;     // 1이면 원형 리빌 적용
   uniform vec2  uRes;
   uniform float uTime;
   uniform float uGrain;
@@ -171,7 +173,12 @@
     float g = hash(vUV * uRes * 0.85 + fract(uTime) * 137.0) - 0.5;
     col += g * uGrain;
 
-    outColor = vec4(col, uAlpha);
+    // 다음 장면은 화면 전체가 아니라 '포털'에서부터 원형으로 열린다
+    float dist = length(vUV - 0.5) * 1.414;
+    float iris = smoothstep(uReveal, uReveal - 0.30, dist);
+    float m = mix(1.0, iris, uMask);
+
+    outColor = vec4(col, uAlpha * m);
   }`;
 
   function compile(type, src){
@@ -200,6 +207,8 @@
     span:   gl.getUniformLocation(prog, 'uSpan'),
     scale:  gl.getUniformLocation(prog, 'uScale'),
     alpha:  gl.getUniformLocation(prog, 'uAlpha'),
+    reveal: gl.getUniformLocation(prog, 'uReveal'),
+    mask:   gl.getUniformLocation(prog, 'uMask'),
     res:    gl.getUniformLocation(prog, 'uRes'),
     time:   gl.getUniformLocation(prog, 'uTime'),
     grain:  gl.getUniformLocation(prog, 'uGrain')
@@ -280,7 +289,7 @@
   // ── 렌더 ────────────────────────────────────────────────
   let ready = false;
 
-  function drawLayer(i, scale, alpha, time){
+  function drawLayer(i, scale, alpha, time, reveal, mask){
     const tex = textures[i];
     if (!tex) return;
     const c = CENTERS[i];
@@ -290,6 +299,8 @@
     gl.uniform2f(U.span, view.realSpanX, view.realSpanY);
     gl.uniform1f(U.scale, scale);
     gl.uniform1f(U.alpha, alpha);
+    gl.uniform1f(U.reveal, reveal);
+    gl.uniform1f(U.mask, mask);
     gl.uniform1f(U.time, time);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
@@ -317,11 +328,11 @@
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     // 현재 장면: 1 → BASE 로 확대
-    drawLayer(i, Math.pow(BASE, f), 1, time);
+    drawLayer(i, Math.pow(BASE, f), 1, time, 2.0, 0);
 
     // 다음 장면: BASE^-1 → 1 로 커지며 뒤에서 나타난다
     const a = smoothstep(0.86, 1.0, f);
-    if (a > 0.001) drawLayer(iNext, Math.pow(BASE, f - 1), a, time);
+    if (a > 0.001) drawLayer(iNext, Math.pow(BASE, f - 1), a, time, a * 1.45, 1);
 
     // 경계(포털 통과) 순간에만 아주 짧게 번지는 빛
     const d = Math.min(f, 1 - f);

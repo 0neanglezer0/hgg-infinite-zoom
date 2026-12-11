@@ -307,7 +307,7 @@
     drawLayer(i, Math.pow(BASE, f), 1, time);
 
     // 다음 장면: BASE^-1 → 1 로 커지며 뒤에서 나타난다
-    const a = smoothstep(0.60, 1.0, f);
+    const a = smoothstep(0.74, 1.0, f);
     if (a > 0.001) drawLayer(iNext, Math.pow(BASE, f - 1), a, time);
   }
 

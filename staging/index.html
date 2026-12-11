@@ -107,6 +107,16 @@
 (() => {
   'use strict';
 
+  // 셰이더/스크립트 오류를 화면에 바로 보이게 (문제 생기면 조용히 검은 화면이 되지 않도록)
+  function showErr(msg){
+    let el = document.getElementById('errbox');
+    if (!el){ el = document.createElement('pre'); el.id = 'errbox';
+      el.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;max-width:92vw;white-space:pre-wrap;font:11px/1.4 ui-monospace,monospace;color:#ffd0d8;background:rgba(60,0,12,.85);padding:8px;border-radius:6px;margin:0';
+      document.body.appendChild(el); }
+    el.textContent = String(msg).slice(0, 600);
+  }
+  window.addEventListener('error', e => showErr(e.message || e.error));
+
   const IMAGES = ['zoom_01.avif','zoom_02.avif','zoom_03.avif','zoom_04.avif','zoom_05.avif'];
   const MASKSRC = 'portal.png';
 
@@ -125,6 +135,7 @@
   // 마스크 아틀라스(2열 × 3행) 안에서 각 장면 포털의 셀 (열, 행)
   const MASKCELL = [[0,0],[1,0],[0,1],[1,1],[0,2]];
 
+  const CENTERS = CENTERS_PX.map(c => [c[0] / IW, c[1] / IH]);   // uv
   const N = IMAGES.length;
   const LOOP_SEC = 38;      // 한 바퀴(5장면) 시간 — 장면 길이는 log(Z)에 비례해 줌 속도가 일정하다
 
@@ -388,11 +399,11 @@
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     // 현재 장면: 1 → Z
-    drawLayer(i, s, CENTERS_PX[i], CENTERS_PX[i], s, MASKCELL[i], 1, 1);
+    drawLayer(i, s, CENTERS[i], CENTERS[i], s, MASKCELL[i], 1, 1);
 
     // 다음 장면: 포털 안쪽에만 (1/Z → 1). 포털 안은 이미 같은 픽셀이라 이음새가 없다.
     const force = smoothstep(0.95, 1.0, f);
-    drawLayer(j, s / Z, CENTERS_PX[j], CENTERS_PX[i], s, MASKCELL[i], 1, force);
+    drawLayer(j, s / Z, CENTERS[j], CENTERS[i], s, MASKCELL[i], 1, force);
 
     // 포털을 통과하는 순간의 아주 짧은 빛 번짐
     const d = Math.min(f, 1 - f);

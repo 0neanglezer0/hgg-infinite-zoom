@@ -86,7 +86,9 @@
        그 순간 두 레이어는 같은 그림을 같은 배율로 보여주고 있다.
      ────────────────────────────────────────────────────────────── */
 
-  const IMAGES = ['img/zoom_01.avif','img/zoom_02.avif','img/zoom_03.avif','img/zoom_04.avif','img/zoom_05.avif'];
+  // 4K(2160×3840) 텍스처. 캐시된 1080 판을 물고 오지 않도록 버전 쿼리를 붙인다.
+  const IMG_V = '?v=4k';
+  const IMAGES = ['img/zoom_01.avif','img/zoom_02.avif','img/zoom_03.avif','img/zoom_04.avif','img/zoom_05.avif'].map(p => p + IMG_V);
   const N = IMAGES.length;
   const S = 3.0;            // 장면 간 배율 (정확히 3)
   const LEVEL_SEC = 6.6;    // 한 장면을 통과하는 시간(×1 기준)

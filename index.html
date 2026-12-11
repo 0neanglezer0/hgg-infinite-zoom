@@ -3,83 +3,55 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-<meta name="theme-color" content="#120407" />
+<meta name="theme-color" content="#0c0507" />
 <title>HGG · Infinite Zoom</title>
 <style>
   :root{
-    --bg:#120407;
+    --bg:#0c0507;
     --cream:#f7eedc;
     --gold:#ffd479;
-    --red:#8c1722;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;}
   html,body{
-    margin:0;padding:0;width:100%;height:100%;
-    overflow:hidden;background:var(--bg);color:var(--cream);
-    overscroll-behavior:none;touch-action:none;
+    margin:0;padding:0;width:100%;height:100%;overflow:hidden;
+    background:var(--bg);color:var(--cream);overscroll-behavior:none;touch-action:none;
     font-family:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;
   }
-  #stage{
-    position:fixed;inset:0;
-    display:flex;align-items:center;justify-content:center;
-    background:
-      radial-gradient(120% 80% at 50% 45%, #2a0a0f 0%, #120407 70%);
-  }
-  canvas#gl{display:block;width:100%;height:100%;cursor:crosshair;}
+  #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;}
+  canvas#gl{display:block;background:#0c0507;}
 
-  /* ── 최소 컨트롤: 이미지 위에 뜨는 유일한 UI. 한 번 탭하면 완전히 사라진다. ── */
+  /* 화면 위에 뜨는 유일한 UI. 한 번 탭하면 완전히 사라진다(릴스 녹화용). */
   #dock{
-    position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));
-    transform:translateX(-50%);
-    z-index:10;display:flex;align-items:center;gap:2px;
-    padding:5px;border-radius:999px;
-    background:rgba(18,4,7,.62);
-    backdrop-filter:blur(14px) saturate(120%);
-    -webkit-backdrop-filter:blur(14px) saturate(120%);
+    position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));
+    transform:translateX(-50%);z-index:10;
+    display:flex;align-items:center;gap:2px;padding:5px;border-radius:999px;
+    background:rgba(12,5,7,.58);
+    -webkit-backdrop-filter:blur(14px) saturate(120%);backdrop-filter:blur(14px) saturate(120%);
     border:1px solid rgba(247,238,220,.14);
-    box-shadow:0 6px 24px rgba(0,0,0,.38);
-    opacity:1;
-    transition:opacity .45s ease, transform .45s ease;
+    box-shadow:0 6px 24px rgba(0,0,0,.4);
+    opacity:1;transition:opacity .4s ease,transform .4s ease;
   }
-  #dock.hide{
-    opacity:0;transform:translate(-50%,14px) scale(.94);pointer-events:none;
-  }
+  #dock.hide{opacity:0;transform:translate(-50%,14px) scale(.94);pointer-events:none;}
   #dock button{
-    -webkit-appearance:none;appearance:none;
-    border:0;background:transparent;color:rgba(247,238,220,.72);
-    width:42px;height:38px;border-radius:999px;
-    display:flex;align-items:center;justify-content:center;
-    font-family:inherit;font-size:12px;font-weight:700;letter-spacing:.02em;
-    cursor:pointer;transition:background .18s ease,color .18s ease;
-    padding:0;
-  }
-  /* 포털을 통과하는 순간의 아주 짧은 빛 번짐 */
-  #veil{
-    position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;
-    background:radial-gradient(circle at 50% 50%,
-      rgba(255,226,178,.95) 0%,
-      rgba(255,193,126,.55) 42%,
-      rgba(200,110,60,.12) 78%,
-      rgba(120,40,20,0) 100%);
-    will-change:opacity;
+    -webkit-appearance:none;appearance:none;border:0;background:transparent;
+    color:rgba(247,238,220,.72);width:42px;height:38px;border-radius:999px;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;
+    font-family:inherit;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;
+    transition:background .18s ease,color .18s ease;
   }
   #dock button svg{width:17px;height:17px;display:block;}
   #dock button:active{background:rgba(247,238,220,.10);}
   #dock button.on{color:var(--gold);background:rgba(255,212,121,.12);}
   #dock .sep{width:1px;height:16px;margin:0 4px;background:rgba(247,238,220,.16);}
-  #dock #bSpeed{width:46px;font-variant-numeric:tabular-nums;color:rgba(247,238,220,.86);}
   @media (hover:hover){
     #dock button:hover{color:var(--cream);background:rgba(247,238,220,.08);}
-    #dock button.on:hover{color:var(--gold);background:rgba(255,212,121,.16);}
   }
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="gl"></canvas></div>
 
-<div id="veil"></div>
-
-<div id="dock" class="hide" aria-label="controls">
+<div id="dock" aria-label="controls">
   <button id="bIn" title="줌인" aria-label="zoom in">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
       <path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5V9"/><path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9"/>
@@ -87,15 +59,13 @@
       <path d="M12 8.6v6.8M8.6 12h6.8"/>
     </svg>
   </button>
-  <button id="bPause" title="정지" aria-label="pause">
+  <button id="bPause" title="정지 / 재생" aria-label="pause">
     <svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5.5" width="3.4" height="13" rx="1.2"/><rect x="13.6" y="5.5" width="3.4" height="13" rx="1.2"/></svg>
   </button>
   <button id="bOut" title="줌아웃" aria-label="zoom out">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M4.6 8.2 8.2 4.6M4.6 8.2h3.9M4.6 8.2V4.3"/>
-      <path d="M19.4 8.2 15.8 4.6M19.4 8.2h-3.9M19.4 8.2V4.3"/>
-      <path d="M19.4 15.8l-3.6 3.6M19.4 15.8h-3.9M19.4 15.8v3.9"/>
-      <path d="M4.6 15.8l3.6 3.6M4.6 15.8h3.9M4.6 15.8v3.9"/>
+      <path d="M4.6 8.2 8.2 4.6M4.6 8.2h3.9M4.6 8.2V4.3"/><path d="M19.4 8.2 15.8 4.6M19.4 8.2h-3.9M19.4 8.2V4.3"/>
+      <path d="M19.4 15.8l-3.6 3.6M19.4 15.8h-3.9M19.4 15.8v3.9"/><path d="M4.6 15.8l3.6 3.6M4.6 15.8h3.9M4.6 15.8v3.9"/>
       <path d="M8.8 12h6.4"/>
     </svg>
   </button>
@@ -107,48 +77,26 @@
 (() => {
   'use strict';
 
-  // 셰이더/스크립트 오류를 화면에 바로 보이게 (문제 생기면 조용히 검은 화면이 되지 않도록)
-  function showErr(msg){
-    let el = document.getElementById('errbox');
-    if (!el){ el = document.createElement('pre'); el.id = 'errbox';
-      el.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;max-width:92vw;white-space:pre-wrap;font:11px/1.4 ui-monospace,monospace;color:#ffd0d8;background:rgba(60,0,12,.85);padding:8px;border-radius:6px;margin:0';
-      document.body.appendChild(el); }
-    el.textContent = String(msg).slice(0, 600);
-  }
-  window.addEventListener('error', e => showErr(e.message || e.error));
+  /* ──────────────────────────────────────────────────────────────
+     HGG 무한 줌 — 3배율 연쇄 생성(S = 3.0), 블러 없음
+     · 각 장면 i 는 장면 i-1 정중앙 1/3 을 그대로 확대한 그림이다.
+     · 그래서 모든 레이어를 3의 거듭제곱 간격으로만 맞물려 그리면
+       경계에서 합성 티도, 강제 블러도 필요 없다.
+     · 유일한 처리: 경계 직전(f 0.90~0.99)에서만 smoothstep 크로스페이드.
+       그 순간 두 레이어는 같은 그림을 같은 배율로 보여주고 있다.
+     ────────────────────────────────────────────────────────────── */
 
-  const IMAGES = ['img2/zoom_01.avif','img2/zoom_02.avif','img2/zoom_03.avif','img2/zoom_04.avif','img2/zoom_05.avif'];
-  const MASKSRC = 'portal2.png';
-
-  // 이미지 원본 크기 / 각 장면의 포털 중심(px, 위에서부터)
-  const IW = 941, IH = 1672;
-  const CENTERS_PX = [
-    [480.0, 930.0],   // 1 한옥 아치창
-    [471.0, 882.0],   // 2 열린 봉투 속
-    [467.0, 935.0],   // 3 하트 토스트 속 오븐문
-    [478.0, 833.0],   // 4 레시피북 위 유리구슬
-    [447.0, 927.0]    // 5 안뜰 아치창
-  ];
-  // 장면별 줌 배율 — Z_i = max(이미지 폭/창 폭, 이미지 높이/창 높이)
-  // 창(aspect ≤ 9:16)의 바운딩박스가 통과 순간(f=1) 화면과 정확히 겹치고,
-  // 1/Z 축소된 다음 장면이 창을 빈틈없이 채운다 → 9:16 사각형 테두리가 보이지 않는다.
-  const ZS = [4.4178, 4.3885, 12.0288, 14.0504, 6.0710];
-  // 마스크 아틀라스(2열 × 3행) 안에서 각 장면 포털의 셀 (열, 행)
-  const MASKCELL = [[0,0],[1,0],[0,1],[1,1],[0,2]];
-
-  const CENTERS = CENTERS_PX.map(c => [c[0] / IW, c[1] / IH]);   // uv
+  const IMAGES = ['img/zoom_01.avif','img/zoom_02.avif','img/zoom_03.avif','img/zoom_04.avif','img/zoom_05.avif'];
   const N = IMAGES.length;
-  const LOOP_SEC = 38;      // 한 바퀴(5장면) 시간 — 장면 길이는 log(Z)에 비례해 줌 속도가 일정하다
-
-  const LZ = ZS.map(v => Math.log(v));
-  const LZTOT = LZ.reduce((a, b) => a + b, 0);
-  const BND = [0];
-  LZ.forEach(v => BND.push(BND[BND.length - 1] + v / LZTOT));   // 0..1 경계
+  const S = 3.0;            // 장면 간 배율 (정확히 3)
+  const LEVEL_SEC = 7.2;    // 한 장면을 통과하는 시간(×1 기준)
+  const FADE_A = 0.90;      // 크로스페이드 시작
+  const FADE_B = 0.99;      // 크로스페이드 끝
+  const TARGET_ASPECT = 9 / 16;
 
   const canvas = document.getElementById('gl');
   const stage  = document.getElementById('stage');
   const dock   = document.getElementById('dock');
-  const veil   = document.getElementById('veil');
   const bIn    = document.getElementById('bIn');
   const bOut   = document.getElementById('bOut');
   const bPause = document.getElementById('bPause');
@@ -156,67 +104,30 @@
 
   const gl = canvas.getContext('webgl2', {
     alpha:false, antialias:false, depth:false, stencil:false,
-    premultipliedAlpha:false, powerPreference:'high-performance',
-    preserveDrawingBuffer:false
+    premultipliedAlpha:false, powerPreference:'high-performance', preserveDrawingBuffer:false
   });
-  if (!gl) { document.body.innerHTML = '<div style="color:#f7eedc;font:14px sans-serif;padding:24px">WebGL2를 지원하지 않는 브라우저입니다.</div>'; return; }
+  if (!gl) {
+    document.body.innerHTML = '<div style="color:#f7eedc;font:14px/1.6 sans-serif;padding:24px">WebGL2를 지원하지 않는 브라우저예요.</div>';
+    return;
+  }
 
   const VERT = `#version 300 es
   in vec2 aPos;
   out vec2 vUV;
   void main(){ vUV = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
+  // 순수 확대/축소만 한다. 블러·글로우·마스크 없음.
   const FRAG = `#version 300 es
   precision highp float;
   in vec2 vUV;
-  uniform sampler2D uTex;     // 그릴 장면
-  uniform sampler2D uMask;    // 포털 마스크 아틀라스
-  uniform vec2  uCenter;      // 텍스처를 볼 중심 (uv, y는 아래->위)
-  uniform vec2  uMaskCenter;  // 마스크(=현재 장면 좌표) 중심
-  uniform vec2  uSpan;        // scale 1 에서 화면이 보는 이미지 영역
-  uniform float uScale;       // 텍스처 배율
-  uniform float uMaskScale;   // 마스크 배율 (= 현재 장면 배율)
-  uniform float uAlpha;
-  uniform float uSharp;       // 포털 안쪽이 또렷해지는 정도 (0=빛무리, 1=다음 장면)
-  uniform float uForce;       // 1이면 마스크를 무시하고 불투명
-  uniform vec3  uCell;        // (열, 행, 1/3) 마스크 아틀라스 셀
-  uniform vec2  uRes;
-  uniform float uTime;
-  uniform float uGrain;
+  uniform sampler2D uTex;
+  uniform float uScale;   // 3^f
+  uniform float uAlpha;   // 0~1
   out vec4 outColor;
-
-  float hash(vec2 p){
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-  }
-
   void main(){
-    vec2 uv = uCenter + (vUV - 0.5) * uSpan / uScale;
-    // 프레임 밖으로 나간 구간은 거울로 이어 붙인다 (늘어난 스미어 대신)
-    vec2 mu = mod(uv, 2.0);
-    mu = min(mu, 2.0 - mu);
-    vec3 col = texture(uTex, clamp(mu, 0.0008, 0.9992)).rgb;
-
-    // 아주 얕은 필름 그레인 (업스케일의 부드러움을 가려준다)
-    float g = hash(vUV * uRes * 0.85 + fract(uTime) * 137.0) - 0.5;
-    col += g * uGrain;
-
-    // 다음 장면은 '포털 모양' 안쪽에만 그린다 — 그 안은 이미 다음 장면과 같은 픽셀이라
-    // 마스크 경계가 보이지 않고, 확대되면서 포털 테두리가 화면 밖으로 흘러나간다.
-    vec2 muv = uMaskCenter + (vUV - 0.5) * uSpan / uMaskScale;
-    vec2 cellUV = vec2((uCell.x + clamp(muv.x, 0.0, 1.0)) * 0.5,
-                       (uCell.y + (1.0 - clamp(muv.y, 0.0, 1.0))) * uCell.z);
-    float m = texture(uMask, cellUV).r;
-
-    float a = uAlpha * mix(m * uSharp, 1.0, uForce);
-
-    // 텍스처가 화면을 다 덮지 못하는 구간(배율<1)에서는 가장자리를 비쳐 아래 레이어가 보이게
-    if (uScale < 0.9995){
-      vec2 q = abs(vUV - 0.5) * 2.0 / uScale;
-      a *= smoothstep(1.0, 0.93, max(q.x, q.y));
-    }
-    outColor = vec4(col, a);
+    vec2 uv = 0.5 + (vUV - 0.5) / uScale;
+    vec3 c = texture(uTex, clamp(uv, 0.0, 1.0)).rgb;
+    outColor = vec4(c, uAlpha);
   }`;
 
   function compile(type, src){
@@ -240,23 +151,10 @@
   gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
   const U = {
-    tex:    gl.getUniformLocation(prog, 'uTex'),
-    mask:   gl.getUniformLocation(prog, 'uMask'),
-    center: gl.getUniformLocation(prog, 'uCenter'),
-    mcenter:gl.getUniformLocation(prog, 'uMaskCenter'),
-    span:   gl.getUniformLocation(prog, 'uSpan'),
-    scale:  gl.getUniformLocation(prog, 'uScale'),
-    mscale: gl.getUniformLocation(prog, 'uMaskScale'),
-    alpha:  gl.getUniformLocation(prog, 'uAlpha'),
-    sharp:  gl.getUniformLocation(prog, 'uSharp'),
-    force:  gl.getUniformLocation(prog, 'uForce'),
-    cell:   gl.getUniformLocation(prog, 'uCell'),
-    res:    gl.getUniformLocation(prog, 'uRes'),
-    time:   gl.getUniformLocation(prog, 'uTime'),
-    grain:  gl.getUniformLocation(prog, 'uGrain')
+    tex:   gl.getUniformLocation(prog, 'uTex'),
+    scale: gl.getUniformLocation(prog, 'uScale'),
+    alpha: gl.getUniformLocation(prog, 'uAlpha')
   };
-
-  gl.uniform1f(U.grain, 0.024);
 
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic')
              || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
@@ -265,9 +163,9 @@
   gl.disable(gl.DEPTH_TEST);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(0.047, 0.020, 0.027, 1);
 
   const textures = new Array(N).fill(null);
-  const assets   = new Array(N).fill(null); // {aspect}
 
   function upload(i, img){
     const tex = gl.createTexture();
@@ -281,87 +179,32 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
     textures[i] = tex;
-    assets[i] = { aspect: img.width / img.height };
   }
 
-  let maskTex = null;
-  function uploadMask(img){
-    const tex = gl.createTexture();
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);   // 셀 안에서만 쓰므로 밉맵 불필요
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    maskTex = tex;
-  }
-  // 마스크가 없어도(로드 실패) 동작하도록 1x1 흰 텍스처
-  const whiteTex = (() => {
-    const t = gl.createTexture();
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    return t;
-  })();
+  /* ── 상태 ─────────────────────────────────────────────── */
+  const state = { p: 0, dir: 1, speed: 1 };   // p: 0..N (한 단위 = 한 장면 통과)
 
-  // ── 상태 ───────────────────────────────────────────────
-  const state = {
-    p: 0,          // 루프 진행도 0..1 (장면 경계 BND)
-    dir: 1,        // 1 줌인, -1 줌아웃, 0 정지
-    speed: 1,      // 0.5 / 1 / 1.75
-  };
-
-  // URL 파라미터 (검증용): ?p=0.42 (루프 진행도) 또는 ?s=2&f=0.95 (장면·장면내 진행도)
   const qs = new URLSearchParams(location.search);
   if (qs.has('p')) state.p = parseFloat(qs.get('p')) || 0;
   if (qs.has('s')){
     const s = Math.max(0, Math.min(N - 1, parseInt(qs.get('s'), 10) || 0));
-    const f = qs.has('f') ? Math.max(0, Math.min(0.9999, parseFloat(qs.get('f')) || 0)) : 0;
-    state.p = BND[s] + f * (BND[s + 1] - BND[s]);
+    const f = qs.has('f') ? Math.max(0, Math.min(1, parseFloat(qs.get('f')) || 0)) : 0;
+    state.p = s + f;
   }
   if (qs.get('pause') === '1') state.dir = 0;
 
-  // ── 화면 크기 ────────────────────────────────────────────
-  const view = { w:1, h:1, dpr:1, spanX:1, spanY:1 };
-  const TARGET_ASPECT = 9/16;
-
+  /* ── 화면 크기 (정확한 9:16, 찌그러짐 없음) ───────────────── */
   function resize(){
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const vw = window.innerWidth, vh = window.innerHeight;
-
     let cw = vw, ch = vh;
-    if (vw / vh > TARGET_ASPECT){ ch = vh; cw = Math.round(vh * TARGET_ASPECT); }
+    if (vw / vh > TARGET_ASPECT){ cw = Math.round(vh * TARGET_ASPECT); ch = vh; }
+    else { cw = vw; ch = Math.round(vw / TARGET_ASPECT); }
     canvas.style.width = cw + 'px';
     canvas.style.height = ch + 'px';
-
-    const r = canvas.getBoundingClientRect();
-    view.w = Math.max(1, r.width);
-    view.h = Math.max(1, r.height);
-    view.dpr = dpr;
-
-    canvas.width  = Math.round(view.w * dpr);
-    canvas.height = Math.round(view.h * dpr);
+    canvas.width  = Math.max(1, Math.round(cw * dpr));
+    canvas.height = Math.max(1, Math.round(ch * dpr));
     gl.viewport(0, 0, canvas.width, canvas.height);
-
-    const As = view.w / view.h;
-    const Ai = assets[0] ? assets[0].aspect : (IW / IH);
-    view.spanX = Math.min(1, As / Ai);
-    view.spanY = Math.min(1, Ai / As);
-
-    gl.uniform2f(U.res, canvas.width, canvas.height);
-  }
-
-  // ── 진행도 → 장면/장면내 진행도 ─────────────────────────
-  function locate(p){
-    let q = p % 1;
-    if (q < 0) q += 1;
-    let i = 0;
-    while (i < N - 1 && q >= BND[i + 1]) i++;
-    const f = (q - BND[i]) / (BND[i + 1] - BND[i]);
-    return { i, f };
   }
 
   function smoothstep(a, b, x){
@@ -369,65 +212,38 @@
     return t * t * (3 - 2 * t);
   }
 
-  // ── 렌더 ────────────────────────────────────────────────
+  /* ── 렌더 ─────────────────────────────────────────────── */
   let ready = false;
+  let timeNow = 0;
 
-  function drawLayer(i, scale, center, mCenter, mScale, cell, alpha, force, sharp){
-    const tex = textures[i] || whiteTex;
+  function drawLayer(i, scale, alpha){
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.bindTexture(gl.TEXTURE_2D, textures[i]);
     gl.uniform1i(U.tex, 0);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, maskTex || whiteTex);
-    gl.uniform1i(U.mask, 1);
-    gl.uniform2f(U.center, center[0], 1 - center[1]);
-    gl.uniform2f(U.mcenter, mCenter[0], 1 - mCenter[1]);
-    gl.uniform2f(U.span, view.spanX, view.spanY);
     gl.uniform1f(U.scale, scale);
-    gl.uniform1f(U.mscale, mScale);
     gl.uniform1f(U.alpha, alpha);
-    gl.uniform1f(U.sharp, sharp);
-    gl.uniform1f(U.force, force);
-    gl.uniform3f(U.cell, cell[0], cell[1], 1/3);
-    gl.uniform1f(U.time, timeNow);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
-
-  let timeNow = 0;
 
   function render(){
     if (!ready) return;
 
-    const As = view.w / view.h;
-    const Ai = assets[(locate(state.p).i)] ? assets[locate(state.p).i].aspect : (IW / IH);
-    view.spanX = Math.min(1, As / Ai);
-    view.spanY = Math.min(1, Ai / As);
-
-    const { i, f } = locate(state.p);
+    const base = Math.floor(state.p);
+    const f = state.p - base;
+    const i = ((base % N) + N) % N;
     const j = (i + 1) % N;
-    const Z = ZS[i];
-    const s = Math.pow(Z, f);
 
-    gl.clearColor(0.07, 0.016, 0.027, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    // 현재 장면: 1 → Z
-    drawLayer(i, s, CENTERS[i], CENTERS[i], s, MASKCELL[i], 1, 1, 1);
+    // 지금 장면: 1 → 3
+    drawLayer(i, Math.pow(S, f), 1);
 
-    // 다음 장면: 창 안쪽에만 (1/Z → 1).
-    // 처음엔 창 안이 '깊은 빛무리'이고, 다가갈수록 다음 장면이 또렷해진다(resolve).
-    // 통과 순간(uForce=1)에는 화면 전체가 다음 장면이 되어 이음새가 없다.
-    const sharp = smoothstep(0.42, 0.86, f);
-    const force = smoothstep(0.93, 1.00, f);
-    drawLayer(j, s / Z, CENTERS[j], CENTERS[i], s, MASKCELL[i], 1, force, sharp);
-
-    // 포털을 통과하는 순간의 아주 짧은 빛 번짐
-    const d = Math.min(f, 1 - f);
-    const pulse = state.dir === 0 ? 0 : Math.exp(-(d / 0.030) * (d / 0.030)) * 0.20;
-    veil.style.opacity = pulse.toFixed(3);
+    // 다음 장면: 1/3 → 1. 경계 직전에서만 부드럽게 섞는다.
+    const a = smoothstep(FADE_A, FADE_B, f);
+    if (a > 0.001) drawLayer(j, Math.pow(S, f - 1), a);
   }
 
-  // ── 루프 ────────────────────────────────────────────────
+  /* ── 루프 ─────────────────────────────────────────────── */
   let last = performance.now();
   let running = true;
 
@@ -435,16 +251,17 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     timeNow = now / 1000;
-    if (running){
-      state.p += state.dir * state.speed * dt / LOOP_SEC;
-      if (state.p > 1000) state.p -= 1000;
-      if (state.p < -1000) state.p += 1000;
+    if (running && state.dir !== 0){
+      state.p += state.dir * state.speed * dt / LEVEL_SEC;
+      if (state.p >= N || state.p < 0){
+        state.p = ((state.p % N) + N) % N;
+      }
     }
     render();
     requestAnimationFrame(tick);
   }
 
-  // ── 컨트롤 ──────────────────────────────────────────────
+  /* ── 컨트롤 ───────────────────────────────────────────── */
   const SPEEDS = [0.5, 1, 1.75];
 
   function syncDock(){
@@ -457,56 +274,42 @@
   function showDock(){
     dock.classList.remove('hide');
     clearTimeout(showDock._t);
-    showDock._t = setTimeout(() => dock.classList.add('hide'), 3800);
+    showDock._t = setTimeout(() => dock.classList.add('hide'), 4000);
   }
   function toggleDock(){
     if (dock.classList.contains('hide')) showDock();
     else { clearTimeout(showDock._t); dock.classList.add('hide'); }
   }
+  function resetIdle(){
+    if (dock.classList.contains('hide')) return;
+    clearTimeout(showDock._t);
+    showDock._t = setTimeout(() => dock.classList.add('hide'), 4000);
+  }
 
   bIn.addEventListener('click', () => { state.dir = 1;  syncDock(); resetIdle(); });
   bOut.addEventListener('click', () => { state.dir = -1; syncDock(); resetIdle(); });
-  bPause.addEventListener('click', () => { state.dir = 0; syncDock(); resetIdle(); });
+  bPause.addEventListener('click', () => { state.dir = state.dir === 0 ? 1 : 0; syncDock(); resetIdle(); });
   bSpeed.addEventListener('click', () => {
     const k = SPEEDS.indexOf(state.speed);
     state.speed = SPEEDS[(k + 1) % SPEEDS.length];
     syncDock(); resetIdle();
   });
 
-  function resetIdle(){
-    if (dock.classList.contains('hide')) return;
-    clearTimeout(showDock._t);
-    showDock._t = setTimeout(() => dock.classList.add('hide'), 3800);
-  }
-
-  // 탭 = 컨트롤 숨기기/보이기, 드래그 = 수동 줌
+  /* 탭 = 컨트롤 숨기기/보이기, 드래그 = 수동 줌 */
   let pointer = null;
-  let wakeLock = null;
-  async function keepAwake(){
-    try {
-      if ('wakeLock' in navigator && document.visibilityState === 'visible') {
-        wakeLock = await navigator.wakeLock.request('screen');
-      }
-    } catch (_) {}
-  }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
-
   canvas.addEventListener('pointerdown', (e) => {
-    keepAwake();
     pointer = { id:e.pointerId, x:e.clientX, y:e.clientY, t:performance.now(), moved:0 };
-    canvas.setPointerCapture?.(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!pointer || e.pointerId !== pointer.id) return;
-    const dy = e.clientY - pointer.y;
-    const dx = e.clientX - pointer.x;
+    const dy = e.clientY - pointer.y, dx = e.clientX - pointer.x;
     pointer.y = e.clientY; pointer.x = e.clientX;
     pointer.moved += Math.abs(dy) + Math.abs(dx);
     if (pointer.moved > 6){
-      // 위로 끌면 줌인, 아래로 끌면 줌아웃 (한 화면 드래그 ≈ 장면 2개)
-      const delta = (-dy - dx * 0.35) / (canvas.getBoundingClientRect().height || 1);
-      state.p += delta * 1.9 / N;
-      pointer.dragging = true;
+      const h = canvas.getBoundingClientRect().height || 1;
+      state.p += ((-dy - dx * 0.35) / h) * 1.9;
+      state.p = ((state.p % N) + N) % N;
     }
   });
   const endPointer = (e) => {
@@ -520,39 +323,32 @@
 
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    state.p += (-e.deltaY) * 0.0016 / N;
+    state.p += (-e.deltaY) * 0.0016;
+    state.p = ((state.p % N) + N) % N;
   }, { passive:false });
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space'){ state.dir = state.dir === 0 ? 1 : 0; syncDock(); }
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowRight') state.p += 0.06 / N;
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') state.p -= 0.06 / N;
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowRight') state.p = (state.p + 0.06) % N;
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') state.p = ((state.p - 0.06) % N + N) % N;
     else if (e.key === 'f' || e.key === 'F') toggleDock();
   });
 
-  window.addEventListener('resize', () => { resize(); });
+  window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 120));
   document.addEventListener('visibilitychange', () => { running = !document.hidden; last = performance.now(); });
 
-  // ── 시작 ────────────────────────────────────────────────
+  /* ── 시작 ─────────────────────────────────────────────── */
   resize();
   syncDock();
-
-  const maskImg = new Image();
-  maskImg.decoding = 'async';
-  maskImg.onload = () => {
-    try { uploadMask(maskImg); } catch (_) {}
-  };
-  maskImg.src = MASKSRC;
 
   let loaded = 0;
   IMAGES.forEach((src, i) => {
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
-      upload(i, img);
+      try { upload(i, img); } catch (err) { console.error(err); }
       loaded++;
-      if (i === 0){ resize(); }
       if (loaded === N){
         ready = true;
         resize();
@@ -561,9 +357,9 @@
     };
     img.onerror = () => {
       loaded++;
-      if (loaded === N && !ready){
-        ready = textures.some(t => t);
-        requestAnimationFrame(() => { last = performance.now(); requestAnimationFrame(tick); });
+      if (loaded === N){
+        ready = textures.every(Boolean);
+        if (ready) requestAnimationFrame(() => { last = performance.now(); requestAnimationFrame(tick); });
       }
     };
     img.src = src;

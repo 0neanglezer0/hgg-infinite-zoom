@@ -53,6 +53,16 @@
     cursor:pointer;transition:background .18s ease,color .18s ease;
     padding:0;
   }
+  /* 포털을 통과하는 순간의 아주 짧은 빛 번짐 — 크로스페이드 이음새를 가린다 */
+  #veil{
+    position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;
+    background:radial-gradient(circle at 50% 50%,
+      rgba(255,226,178,.95) 0%,
+      rgba(255,193,126,.55) 42%,
+      rgba(200,110,60,.12) 78%,
+      rgba(120,40,20,0) 100%);
+    will-change:opacity;
+  }
   #dock button svg{width:17px;height:17px;display:block;}
   #dock button:active{background:rgba(247,238,220,.10);}
   #dock button.on{color:var(--gold);background:rgba(255,212,121,.12);}
@@ -66,6 +76,8 @@
 </head>
 <body>
 <div id="stage"><canvas id="gl"></canvas></div>
+
+<div id="veil"></div>
 
 <div id="dock" class="hide" aria-label="controls">
   <button id="bIn" title="줌인" aria-label="zoom in">
@@ -114,6 +126,7 @@
   const canvas = document.getElementById('gl');
   const stage  = document.getElementById('stage');
   const dock   = document.getElementById('dock');
+  const veil   = document.getElementById('veil');
   const bIn    = document.getElementById('bIn');
   const bOut   = document.getElementById('bOut');
   const bPause = document.getElementById('bPause');
@@ -307,8 +320,13 @@
     drawLayer(i, Math.pow(BASE, f), 1, time);
 
     // 다음 장면: BASE^-1 → 1 로 커지며 뒤에서 나타난다
-    const a = smoothstep(0.74, 1.0, f);
+    const a = smoothstep(0.86, 1.0, f);
     if (a > 0.001) drawLayer(iNext, Math.pow(BASE, f - 1), a, time);
+
+    // 경계(포털 통과) 순간에만 아주 짧게 번지는 빛
+    const d = Math.min(f, 1 - f);
+    const pulse = state.dir === 0 ? 0 : Math.exp(-(d / 0.028) * (d / 0.028)) * 0.22;
+    veil.style.opacity = pulse.toFixed(3);
   }
 
   // ── 루프 ────────────────────────────────────────────────

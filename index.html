@@ -417,7 +417,7 @@
     // 다음 장면: 창 안쪽에만 (1/Z → 1).
     // 처음엔 창 안이 '깊은 빛무리'이고, 다가갈수록 다음 장면이 또렷해진다(resolve).
     // 통과 순간(uForce=1)에는 화면 전체가 다음 장면이 되어 이음새가 없다.
-    const sharp = smoothstep(0.60, 0.94, f);
+    const sharp = smoothstep(0.42, 0.86, f);
     const force = smoothstep(0.93, 1.00, f);
     drawLayer(j, s / Z, CENTERS[j], CENTERS[i], s, MASKCELL[i], 1, force, sharp);
 

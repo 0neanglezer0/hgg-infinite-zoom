@@ -260,7 +260,7 @@
   const TARGET_ASPECT = 9/16;
 
   function resize(){
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const vw = window.innerWidth, vh = window.innerHeight;
 
     // 9:16 보다 넓은 화면(데스크톱·가로)에서는 9:16 스테이지를 중앙에 세운다.
@@ -395,7 +395,19 @@
 
   // 탭 = 컨트롤 숨기기/보이기, 드래그 = 수동 줌
   let pointer = null;
+  // 녹화 중 화면이 꺼지지 않게 (지원 기기에서만)
+  let wakeLock = null;
+  async function keepAwake(){
+    try {
+      if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+        wakeLock = await navigator.wakeLock.request('screen');
+      }
+    } catch (_) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+
   canvas.addEventListener('pointerdown', (e) => {
+    keepAwake();
     pointer = { id:e.pointerId, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY, t:performance.now(), moved:0 };
     canvas.setPointerCapture?.(e.pointerId);
   });

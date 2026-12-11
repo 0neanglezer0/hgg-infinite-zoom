@@ -191,15 +191,14 @@
 
   void main(){
     vec2 uv = uCenter + (vUV - 0.5) * uSpan / uScale;
-    vec3 col = texture(uTex, clamp(uv, 0.0008, 0.9992)).rgb;
-
-    // 이미지 바깥(클램프가 늘어난 구간)은 배경으로 부드럽게 사라지게
-    float outd = max(max(-uv.x, uv.x - 1.0), max(-uv.y, uv.y - 1.0));
-    col *= 1.0 - smoothstep(0.0, 0.05, outd);
+    // 프레임 밖으로 나간 구간은 거울로 이어 붙인다 (늘어난 스미어 대신)
+    vec2 mu = mod(uv, 2.0);
+    mu = min(mu, 2.0 - mu);
+    vec3 col = texture(uTex, clamp(mu, 0.0008, 0.9992)).rgb;
 
     // 아주 얕은 필름 그레인 (업스케일의 부드러움을 가려준다)
     float g = hash(vUV * uRes * 0.85 + fract(uTime) * 137.0) - 0.5;
-    col += g * uGrain * (1.0 - smoothstep(0.0, 0.05, outd));
+    col += g * uGrain;
 
     // 다음 장면은 '포털 모양' 안쪽에만 그린다 — 그 안은 이미 다음 장면과 같은 픽셀이라
     // 마스크 경계가 보이지 않고, 확대되면서 포털 테두리가 화면 밖으로 흘러나간다.

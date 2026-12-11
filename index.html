@@ -344,28 +344,33 @@
   resize();
   syncDock();
 
-  let loaded = 0;
-  IMAGES.forEach((src, i) => {
+  /* 2160×3840 텍스처 5장을 동시에 디코드하면 기기 메모리를 크게 쓴다.
+     한 장씩 받아 업로드하고 바로 놓아준다(피크 메모리 ≈ 텍스처 1장 + 비트맵 1장). */
+  let loaded = 0, cursor = 0;
+
+  function start(){
+    ready = textures.every(Boolean);
+    if (!ready) return;
+    resize();
+    requestAnimationFrame(() => { showDock(); last = performance.now(); requestAnimationFrame(tick); });
+  }
+
+  function nextImage(){
+    if (cursor >= N){ if (loaded === N) start(); return; }
+    const i = cursor++;
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
       try { upload(i, img); } catch (err) { console.error(err); }
+      img.src = '';              // 디코드된 비트맵 조기 해제
       loaded++;
-      if (loaded === N){
-        ready = true;
-        resize();
-        requestAnimationFrame(() => { showDock(); last = performance.now(); requestAnimationFrame(tick); });
-      }
+      nextImage();
     };
-    img.onerror = () => {
-      loaded++;
-      if (loaded === N){
-        ready = textures.every(Boolean);
-        if (ready) requestAnimationFrame(() => { last = performance.now(); requestAnimationFrame(tick); });
-      }
-    };
-    img.src = src;
-  });
+    img.onerror = () => { console.error('load failed', IMAGES[i]); loaded++; nextImage(); };
+    img.src = IMAGES[i];
+  }
+
+  nextImage();
 })();
 </script>
 </body>
